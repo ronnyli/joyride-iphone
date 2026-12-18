@@ -3,150 +3,64 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Joyride for Android</title>
-  <meta name="description" content="Skydive port to Android">
+  <title>Skydive for iPhone | Joyride iOS</title>
+  <meta name="description" content="Use OpenAI’s Skydive on your iPhone with Joyride. Watch Joy shop on DashMart, then set up the open-source iOS app and an ESP32 Bluetooth board.">
+  <link rel="canonical" href="https://ronnyli.github.io/joyride-iphone/">
+  <link rel="icon" type="image/png" href="joy.png">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Joyride for Android">
-  <meta property="og:description" content="Skydive port to Android">
-  <meta property="og:image" content="https://joyride.fun.inc/joyride-share-black.png">
+  <meta property="og:site_name" content="Joyride iOS">
+  <meta property="og:title" content="Skydive for iPhone | Joyride iOS">
+  <meta property="og:url" content="https://ronnyli.github.io/joyride-iphone/">
+  <meta property="og:description" content="Ask Joy to open apps, tap, swipe, and type on your iPhone. Watch the demo and get started with Joyride.">
+  <meta property="og:image" content="https://ronnyli.github.io/joyride-iphone/share.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Joy, the white cursor mascot, floating on a black background">
+  <meta property="og:image:alt" content="Joyride iOS, Skydive for iPhone. Joy floats against a midnight blue background.">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" href="joy.png">
-  <style>
-    * { box-sizing: border-box }
-    html { background: #000; color-scheme: dark }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      min-height: 100dvh;
-    }
-    .page {
-      min-height: inherit;
-      overflow: clip;
-      display: grid;
-      grid-template-rows: 1fr auto 1fr;
-      padding-top: env(safe-area-inset-top);
-      padding-inline: max(env(safe-area-inset-left), env(safe-area-inset-right));
-    }
-    footer {
-      align-self: end;
-      padding: 0 16px max(26px, env(safe-area-inset-bottom));
-      text-align: center;
-      color: #aaa;
-      font: 400 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    }
-    footer a { color: white; text-underline-offset: 2px }
-    main {
-      grid-row: 2;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 32px 0;
-    }
-    #joy {
-      position: relative;
-      z-index: 1;
-      width: clamp(112px, min(40vw, 24vh), 180px);
-      padding: 0;
-      background: none;
-      border: none;
-      cursor: grab;
-      touch-action: none;
-      user-select: none;
-      -webkit-user-select: none;
-      -webkit-tap-highlight-color: transparent;
-    }
-    #joy:active { cursor: grabbing }
-    img { display: block; width: 100%; height: auto; pointer-events: none }
-    #shadow {
-      order: 1;
-      width: 96px;
-      height: 12px;
-      margin: 32px 0 40px;
-      background: #999;
-      border-radius: 50%;
-      filter: blur(7px);
-      opacity: .28;
-      /* Even a fast drag across the entire gap should fade smoothly. */
-      transition: opacity 240ms ease-out;
-    }
-    nav {
-      order: 2;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 12px;
-      padding: 0 12px;
-    }
-    main a {
-      background: white;
-      color: #111;
-      font: 650 17px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      letter-spacing: -.4px;
-      text-decoration: none;
-      padding: 17px clamp(18px, 6vw, 31px);
-      border-radius: 99px;
-      box-shadow: none;
-      transition: transform .18s;
-    }
-    main a[download] {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-    }
-    main a[download] img {
-      width: 24px;
-      margin-block: -2px;
-    }
-    .github {
-      align-self: stretch;
-      text-align: center;
-      background: transparent;
-      color: white;
-      box-shadow: inset 0 0 0 1.5px #ffffffad;
-    }
-    .obtainium {
-      background: transparent;
-      color: #ccc;
-      font-size: 15px;
-      font-weight: 500;
-      text-decoration: underline;
-      text-underline-offset: 3px;
-      padding: 12px;
-    }
-    main a:hover { transform: translateY(-2px) }
-    main a:active { transform: scale(.97) }
-    :focus-visible { outline: 3px solid #fff; outline-offset: 5px }
-    @media (prefers-reduced-motion: reduce) {
-      a { transition: none }
-    }
-  </style>
+  <meta name="twitter:title" content="Skydive for iPhone | Joyride iOS">
+  <meta name="twitter:description" content="Ask Joy to open apps, tap, swipe, and type on your iPhone. Watch the demo and get started with Joyride.">
+  <meta name="twitter:image" content="https://ronnyli.github.io/joyride-iphone/share.png">
+  <meta name="twitter:image:alt" content="Joyride iOS, Skydive for iPhone. Joy floats against a midnight blue background.">
+  <link rel="stylesheet" href="site.css">
+  <script src="joy.js?v=ios" defer></script>
 </head>
 <body>
-  <div class="page">
+<div class="page">
   <main>
-    <button id="joy" aria-label="Bounce Joy" type="button">
-      <img src="joy.png" width="384" height="384" alt="" draggable="false">
-    </button>
-    <div id="shadow"></div>
-    <nav>
-      <a href="https://github.com/fundotinc/joyride/releases/latest/download/joyride.apk" download aria-label="Get Joyride for Android (APK)">
-        Get Joyride <img src="android.svg" width="24" height="24" alt="">
-      </a>
-      <a class="github" href="https://github.com/fundotinc/joyride">View on Github</a>
-      <a class="obtainium" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22inc.fun.joyride%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Ffundotinc%2Fjoyride%22%2C%22author%22%3A%22fun.inc%22%2C%22name%22%3A%22Joyride%22%7D">Add to Obtainium</a>
-    </nav>
+    <section aria-labelledby="title">
+      <div class="brand">
+        <button type="button" id="joy" aria-label="Bounce Joy">
+          <img src="joy.png" width="384" height="384" alt="" draggable="false">
+        </button>
+        <span id="shadow"></span>
+        Joyride
+      </div>
+      <h1 id="title">Skydive <span>for iPhone</span></h1>
+      <p class="lead">Tell Joy what you need. It can see your screen, open apps, tap, swipe, and type on your iPhone.</p>
+      <nav aria-label="Get Joyride">
+        <a class="start" href="https://github.com/ronnyli/joyride-iphone/blob/main/ios/README.md">Get Started
+          <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+        </a>
+        <a href="https://github.com/ronnyli/joyride-iphone">View on GitHub
+          <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
+        </a>
+      </nav>
+      <p class="requirements">Requires iOS 27 or later, Skydive access, a Mac for setup, and an <a href="https://github.com/ronnyli/joyride-iphone/blob/main/ios/firmware/README.md">ESP32 Bluetooth board</a>.</p>
+    </section>
+    <figure>
+      <div class="phone">
+        <video controls playsinline preload="none" poster="dashmart-poster.jpg" width="720" height="1560" src="dashmart.mp4" aria-label="Joy finds milk and eggs on DashMart using the iPhone camera">
+          <a href="dashmart.mp4">Watch the DashMart demo</a>
+        </video>
+        <button type="button" id="play" hidden aria-label="Play the 58-second DashMart demo">
+          <span class="play-icon"><svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M8 6q0-4 4-2l16 10q3 2 0 4L12 28q-4 2-4-2Z"/></svg></span>
+          <span class="caption">Watch demo <span>0:58</span></span>
+        </button>
+      </div>
+      <figcaption>Joy shops on DashMart</figcaption>
+    </figure>
   </main>
-  <footer style="grid-row: 3">
-    <div style="width: fit-content; margin: auto">
-      Experimental port of Skydive to Android, by <a href="https://x.com/fundotinc">fun.inc</a>.<br>
-      Not affiliated with OpenAI.
-    </div>
-  </footer>
-  </div>
-  <script src="joy.js"></script>
+  <footer>Joyride for iPhone is a fork of <a href="https://github.com/fundotinc/joyride">Joyride for Android</a> by <a href="https://fun.inc/">fun.inc</a>. <span>Independent of OpenAI.</span></footer>
+</div>
 </body>
 </html>
