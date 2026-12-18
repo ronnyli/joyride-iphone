@@ -1,4 +1,6 @@
-# Screen video performance
+# Screen video performance (Android)
+
+This benchmark measures the **Android** app. It does not describe the iPhone client in [`../ios/`](../ios/README.md), which uses the same picture budget but captures through ScreenCaptureKit and runs on a different device stack.
 
 Version 0.1.1 targets up to 30 FPS at 540 pixels wide. Static screens can produce far fewer frames. WebRTC adjusts to link capacity with a 1.5 Mbps video target ceiling and prioritizes stable screen dimensions so command coordinates remain usable.
 

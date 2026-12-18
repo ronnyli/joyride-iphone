@@ -1,0 +1,183 @@
+// Regenerate joyride-hands/character.h from the JoyPointer app asset.
+//
+// Run from the repository root:
+//
+//     swift ios/firmware/tools/PackFace.swift            # write the header
+//     swift ios/firmware/tools/PackFace.swift --check    # verify only
+//
+// The same PNG the iPhone app ships is cropped to its artwork, centred on pure black
+// and drawn into a 120x120 RGB565 bitmap with Core Graphics, so the edges keep the
+// app's antialiasing. There is no palette and no run-length encoding: the frame is
+// plain pixels that the display writes row by row. Output is deterministic, and
+// `--check` re-reads the header it wrote and fails if a pixel differs.
+
+import CoreGraphics
+import Foundation
+import ImageIO
+
+let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+let asset = root.appendingPathComponent("ios/Joyride/Assets.xcassets/JoyPointer.imageset/joy-pointer@3x.png")
+let header = root.appendingPathComponent("ios/firmware/joyride-hands/character.h")
+let size = 120
+
+/// sRGB, 8 bits per component, RGBX in memory: byte 0 red, 1 green, 2 blue.
+let sRGB = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+let rgbx = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.noneSkipLast.rawValue
+/// Same layout but with the alpha byte kept, for finding the artwork's bounds.
+let rgba = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+
+func fail(_ message: String) -> Never {
+    FileHandle.standardError.write(Data("PackFace: \(message)\n".utf8))
+    exit(1)
+}
+
+/// The rectangle the asset actually draws into, found from its alpha channel.
+func croppedToArtwork(_ image: CGImage) -> CGImage? {
+    let width = image.width, height = image.height
+    guard let probe = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                bytesPerRow: width * 4, space: sRGB, bitmapInfo: rgba),
+          let data = probe.data else { return nil }
+    probe.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+    let pixels = data.bindMemory(to: UInt8.self, capacity: width * height * 4)
+    var left = width, right = -1, top = height, bottom = -1
+    for y in 0..<height {
+        for x in 0..<width where pixels[(y * width + x) * 4 + 3] > 8 {
+            left = min(left, x)
+            right = max(right, x)
+            top = min(top, y)
+            bottom = max(bottom, y)
+        }
+    }
+    guard right >= left, bottom >= top else { return nil }
+    return image.cropping(to: CGRect(x: left, y: top, width: right - left + 1, height: bottom - top + 1))
+}
+
+/// Loads the asset and draws it, centred, into a 120x120 opaque bitmap on black.
+func render() -> [UInt16] {
+    guard let source = CGImageSourceCreateWithURL(asset as CFURL, nil),
+          let loaded = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+        fail("cannot read \(asset.path)")
+    }
+    // The asset has wide transparent margins, so crop before centring.
+    let artwork = croppedToArtwork(loaded) ?? loaded
+    let sourceWidth = CGFloat(artwork.width), sourceHeight = CGFloat(artwork.height)
+    // A small black margin keeps the mark visually centred on black rather than
+    // bleeding into the bezel.
+    let inset: CGFloat = 8
+    let scale = min((CGFloat(size) - 2 * inset) / sourceWidth,
+                    (CGFloat(size) - 2 * inset) / sourceHeight)
+    let drawWidth = (sourceWidth * scale).rounded()
+    let drawHeight = (sourceHeight * scale).rounded()
+    let origin = CGPoint(x: ((CGFloat(size) - drawWidth) / 2).rounded(),
+                         y: ((CGFloat(size) - drawHeight) / 2).rounded())
+
+    guard let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8,
+                                  bytesPerRow: size * 4, space: sRGB, bitmapInfo: rgbx) else {
+        fail("cannot create a bitmap context")
+    }
+    context.setFillColor(CGColor(colorSpace: sRGB, components: [0, 0, 0, 1]) ?? CGColor(gray: 0, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: size, height: size))
+    // High-quality interpolation keeps the artwork's antialiased edge.
+    context.interpolationQuality = .high
+    context.draw(artwork, in: CGRect(origin: origin, size: CGSize(width: drawWidth, height: drawHeight)))
+    guard let data = context.data else { fail("no bitmap data") }
+    let pixels = data.bindMemory(to: UInt8.self, capacity: size * size * 4)
+    var output: [UInt16] = []
+    output.reserveCapacity(size * size)
+    for index in 0..<(size * size) {
+        let offset = index * 4
+        // RGBX: 0 red, 1 green, 2 blue. The panel wants RGB565.
+        let red = UInt16(pixels[offset]) >> 3
+        let green = UInt16(pixels[offset + 1]) >> 2
+        let blue = UInt16(pixels[offset + 2]) >> 3
+        output.append(red << 11 | green << 5 | blue)
+    }
+    return output
+}
+
+func headerText(_ pixels: [UInt16]) -> String {
+    var lines = [
+        "// Generated by ios/firmware/tools/PackFace.swift from the JoyPointer app asset.",
+        "// Do not hand-edit: re-run the tool instead.",
+        "#pragma once",
+        "#include <stdint.h>",
+        "// One static frame, \(size)x\(size), the app's mark centred on pure black.",
+        "// Plain RGB565 rows, no palette and no run-length encoding.",
+        "static constexpr int faceWidth = \(size);",
+        "static constexpr int faceHeight = \(size);",
+        "static constexpr uint16_t facePixels[] = {",
+    ]
+    for row in 0..<size {
+        lines.append(pixels[(row * size)..<((row + 1) * size)].map(String.init).joined(separator: ",") + ",")
+    }
+    lines.append("};")
+    return lines.joined(separator: "\n") + "\n"
+}
+
+/// Reads the numbers back out of a header, as the compiler would see them.
+func parse(_ text: String) -> [UInt16]? {
+    guard let start = text.range(of: "facePixels[] = {")?.upperBound,
+          let end = text.range(of: "};", range: start..<text.endIndex)?.lowerBound else { return nil }
+    let body = text[start..<end].replacingOccurrences(of: "\n", with: "")
+    return body.split(separator: ",").compactMap { UInt16($0.trimmingCharacters(in: .whitespaces)) }
+}
+
+let expected = render()
+let text = headerText(expected)
+
+if CommandLine.arguments.contains("--check") {
+    guard let stored = try? String(contentsOf: header, encoding: .utf8) else {
+        fail("no header at \(header.path)")
+    }
+    guard stored == text else { fail("character.h is stale: re-run without --check") }
+    print("character.h matches the asset")
+} else {
+    do {
+        try text.write(to: header, atomically: true, encoding: .utf8)
+        print("wrote \(header.lastPathComponent)")
+    } catch {
+        fail("cannot write \(header.path): \(error)")
+    }
+}
+
+guard let stored = try? String(contentsOf: header, encoding: .utf8),
+      let decoded = parse(stored) else { fail("cannot parse the header") }
+guard decoded.count == size * size else {
+    fail("header holds \(decoded.count) pixels, expected \(size * size)")
+}
+guard decoded == expected else { fail("a pixel differs from the rendered asset") }
+
+for corner in [0, size - 1, (size - 1) * size, size * size - 1] where decoded[corner] != 0 {
+    fail("corner \(corner) is 0x\(String(decoded[corner], radix: 16)), expected black")
+}
+
+/// Channel sums, so a swapped colour shows up as an obviously impossible shape.
+func totals(_ pixels: [UInt16]) -> (red: Int, green: Int, blue: Int) {
+    var red = 0, green = 0, blue = 0
+    for pixel in pixels {
+        red += Int((pixel >> 11) & 0x1F)
+        green += Int((pixel >> 5) & 0x3F)
+        blue += Int(pixel & 0x1F)
+    }
+    return (red, green, blue)
+}
+let sums = totals(decoded)
+guard sums.blue > sums.red else {
+    fail("blue \(sums.blue) does not dominate red \(sums.red): the channels look swapped")
+}
+let bright = decoded.filter { pixel in
+    Int((pixel >> 11) & 0x1F) + Int((pixel >> 5) & 0x3F) + Int(pixel & 0x1F) > 48
+}.count
+guard bright > 2_000 else { fail("only \(bright) bright pixels: the mark looks missing") }
+
+let ramp = Array(" .:-=+*#%@")
+for row in stride(from: 0, to: size, by: 6) {
+    var line = ""
+    for column in stride(from: 0, to: size, by: 3) {
+        let pixel = decoded[row * size + column]
+        let level = Int((pixel >> 11) & 0x1F) + Int((pixel >> 5) & 0x3F) + Int(pixel & 0x1F)
+        line.append(ramp[min(ramp.count - 1, level * (ramp.count - 1) / 96)])
+    }
+    print(line)
+}
+print("\(size)x\(size) RGB565, \(decoded.count * 2) bytes, \(bright) bright pixels, channels r/g/b \(sums)")

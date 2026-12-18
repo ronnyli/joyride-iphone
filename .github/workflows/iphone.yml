@@ -1,0 +1,105 @@
+name: Joyride for iPhone
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kernel:
+    name: Skydive kernel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: node ios/Scripts/preflight.mjs
+      - run: node --test tests/*.test.mjs
+
+  keys:
+    name: Firmware tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - *checkout
+      - *node
+      - run: ios/firmware/test/run.sh
+
+  firmware:
+    name: ESP32 build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - uses: arduino/setup-arduino-cli@b3cda96fddef6af6c56b4c5efb5c47e2357935db # v2.1.0
+        with:
+          version: '1.6.0'
+      - name: Install the ESP32 core and libraries
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.3.12
+          arduino-cli lib install NimBLE-Arduino@2.5.2 ArduinoJson@7.4.3 \
+            "Adafruit GC9A01A@1.2.0" "Adafruit BusIO@1.17.4" "Adafruit GFX Library@1.13.0"
+      - name: Compile the Waveshare firmware
+        run: arduino-cli compile --fqbn "$(cat ios/firmware/FQBN.txt)" ios/firmware/joyride-hands
+
+  channel:
+    name: Bluetooth authentication
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - name: Build Mbed TLS 3.6.8
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o mbed.tar.bz2 https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2
+          echo 'bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b  mbed.tar.bz2' | shasum -a 256 -c -
+          mkdir mbed
+          tar xjf mbed.tar.bz2 -C mbed --strip-components=1
+          cmake -S mbed -B build -DENABLE_PROGRAMS=OFF -DENABLE_TESTING=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+          cmake --build build --target mbedcrypto --parallel 3
+      - name: Test the Swift client and board together
+        env:
+          MBEDTLS_INCLUDE: ${{ runner.temp }}/mbed/include
+          MBEDCRYPTO_LIB: ${{ runner.temp }}/build/library/libmbedcrypto.a
+        run: python3 ios/firmware/test/check-channel.py
+
+  simulator:
+    name: iOS simulator tests
+    runs-on: xcode-27
+    timeout-minutes: 25
+    env: &xcode
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - *checkout
+      - run: |
+          xcodebuild -project ios/Joyride.xcodeproj -scheme Joyride \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' test
+
+  device:
+    name: Unsigned iPhone build
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env: *xcode
+    steps:
+      - *checkout
+      - run: |
+          xcodebuild -project ios/Joyride.xcodeproj -scheme Joyride \
+            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build

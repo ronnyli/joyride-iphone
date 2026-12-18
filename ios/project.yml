@@ -1,0 +1,93 @@
+name: Joyride
+options:
+  bundleIdPrefix: com.ronnyli
+  deploymentTarget: {iOS: "27.0"}
+  createIntermediateGroups: true
+  groupSortPosition: top
+packages:
+  # Only the raw WebRTC binary. The LiveKit SDK itself is not used.
+  LiveKitWebRTC:
+    url: https://github.com/livekit/webrtc-xcframework.git
+    exactVersion: "150.7871.4"
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    IPHONEOS_DEPLOYMENT_TARGET: "27.0"
+configFiles:
+  Debug: Config/Signing.xcconfig
+  Release: Config/Signing.xcconfig
+targets:
+  Joyride:
+    type: application
+    platform: iOS
+    sources:
+      - path: Joyride
+    info:
+      path: Joyride/Info.plist
+      properties:
+        CFBundleDisplayName: Joyride
+        CFBundleShortVersionString: "0.1.0"
+        UILaunchScreen: {}
+        NSMicrophoneUsageDescription: Joyride listens so you can talk to it.
+        NSScreenCaptureUsageDescription: Joyride shares your screen with the agent you are talking to.
+        NSBluetoothAlwaysUsageDescription: Joyride connects to Joyride Hands so the agent can tap, swipe and type for you.
+        NSPhotoLibraryAddUsageDescription: Joyride saves the demo videos you record to Photos. It cannot read your library.
+        NSAppTransportSecurity: {NSAllowsArbitraryLoads: false, NSAllowsLocalNetworking: true}
+        # The whole point is controlling the phone *outside* Joyride: sharing, the
+        # microphone and the Joyride Hands link must survive the app leaving the
+        # foreground. Same three modes the shipped build declares.
+        UIBackgroundModes: [audio, bluetooth-central, screen-capture]
+        # Portrait only: the picture the model reasons about is the portrait one.
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    dependencies:
+      - package: LiveKitWebRTC
+      - sdk: JavaScriptCore.framework
+      - sdk: CoreBluetooth.framework
+      # ScreenCaptureKit ships only in the device SDK on iOS 27. It is imported
+      # behind `canImport` and autolinked on device; the simulator has no capture.
+    preBuildScripts:
+      - name: Bundle Skydive kernel
+        path: Scripts/bundle-kernel.sh
+        basedOnDependencyAnalysis: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ronnyli.joyride
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+  JoyrideTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: tests
+    dependencies:
+      - target: Joyride
+    preBuildScripts:
+      - name: Bundle Skydive kernel
+        path: Scripts/bundle-kernel.sh
+        basedOnDependencyAnalysis: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ronnyli.joyride.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Joyride.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Joyride"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  Joyride:
+    build:
+      targets:
+        Joyride: all
+        JoyrideTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets: [JoyrideTests]
