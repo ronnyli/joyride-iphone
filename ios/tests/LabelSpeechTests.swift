@@ -68,27 +68,40 @@ final class LabelSpeechTests: XCTestCase {
 
     // MARK: - the actual voice
 
-    /// Plays a caption through the real pipeline on this device and measures what
-    /// came out of the output mixer. Bounded: it polls for sound and then stops,
-    /// so a voice that never finishes cannot hang the run.
+    /// A real call activates the audio session before Joy speaks. This test
+    /// runs without a call and needs only the playback route.
     @MainActor
     func testTheCaptionIsActuallyAudible() async throws {
+        let session = AVAudioSession.sharedInstance()
+        let category = session.category
+        let mode = session.mode
+        let options = session.categoryOptions
+        try session.setCategory(.playback, mode: .default)
+        defer {
+            try? session.setActive(false)
+            try? session.setCategory(category, mode: mode, options: options)
+        }
+        try session.setActive(true)
+
         let speech = LabelSpeech()
+        defer { speech.stop() }
+        let audible = expectation(description: "The output mixer delivers speech")
         var energy: Float = 0
         var blocks = 0
         speech.onPlayback = { samples, _ in
+            let wasSilent = energy <= 0.001
             energy += samples.reduce(Float.zero) { $0 + $1 * $1 }
             blocks += 1
+            if wasSilent && energy > 0.001 { audible.fulfill() }
         }
         speech.speak("Joyride audio check.", at: DemoClock.now)
         speech.speak("Joyride audio check.", at: DemoClock.now)
 
-        for _ in 0..<50 {
-            try await Task.sleep(for: .milliseconds(100))
-            if energy > 0.1 { break }
+        await fulfillment(of: [audible], timeout: 45)
+        if energy <= 0.001 {
+            let outputs = session.currentRoute.outputs.map { $0.portType.rawValue }
+            print("Audio outputs \(outputs), \(session.outputNumberOfChannels) channels at \(session.sampleRate) Hz, \(AVSpeechSynthesisVoice.speechVoices().count) voices")
         }
-        try await Task.sleep(for: .milliseconds(600))
-        speech.stop()
 
         XCTAssertEqual(speech.counts.accepted, 1, "the repeat was deduplicated")
         XCTAssertGreaterThan(blocks, 0, "the output mixer produced buffers")
