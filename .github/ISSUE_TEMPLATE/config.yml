@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security report
+    url: https://github.com/ronnyli/joyride-iphone/security/advisories/new
+    about: Report a vulnerability privately. Please do not open a public issue.
+  - name: Android app
+    url: https://github.com/fundotinc/joyride
+    about: The upstream Android project, for problems in the Android app itself.
