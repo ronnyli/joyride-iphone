@@ -46,12 +46,14 @@ ios/firmware/test/run.sh
 
 The preflight replays a voice session in JavaScript, including a click, a text replacement, and a command that targets a stale picture.
 
-For the Swift tests, select an installed simulator. Replace `iPhone 17` below if you use another model.
+Run the full Swift suite locally before merging. Replace `iPhone 17` below if you use another simulator.
 
 ```sh
 xcodebuild -project ios/Joyride.xcodeproj -scheme Joyride \
   -destination 'platform=iOS Simulator,name=iPhone 17' test
 ```
+
+The local suite includes `LabelSpeechTests.testTheCaptionIsActuallyAudible`. It speaks a short caption and checks for sound at the output mixer. GitHub Actions excludes this one integration test because [hosted simulators can overload](https://github.com/actions/runner-images/issues/15553) and return no audio. The voice selection, caption, and audio buffer tests still run on GitHub.
 
 To check the device build without signing or installing it, run the following command.
 
