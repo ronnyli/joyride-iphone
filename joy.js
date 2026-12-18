@@ -7,8 +7,8 @@ let drag, frame, last = performance.now();
 
 // Keep layout coordinates separate from animated offsets so links stay clickable.
 const page = document.querySelector('.page');
-const items = [...document.querySelectorAll('nav a, footer div')].map(el =>
-  ({ el, x: 0, y: 0, vx: 0, vy: 0, angle: 0, spin: 0, pill: el.matches('a') }));
+const items = [...document.querySelectorAll('nav a')].map(el =>
+  ({ el, x: 0, y: 0, vx: 0, vy: 0, angle: 0, spin: 0 }));
 let width, height, homeX, homeY, size, moving = false;
 function measure() {
   width = page.clientWidth;
@@ -21,7 +21,7 @@ function measure() {
     const style = getComputedStyle(b.el);
     b.w = parseFloat(style.width) / 2;
     b.h = parseFloat(style.height) / 2;
-    b.arm = b.pill ? Math.max(0, b.w - b.h) : b.w;
+    b.arm = Math.max(0, b.w - b.h);
     b.cx = b.el.offsetLeft + b.w;
     b.cy = b.el.offsetTop + b.h;
   }
@@ -55,11 +55,11 @@ function push(b, px, py, radius) {
 
 // A push through the center has no leverage. Limit spin on very fast swipes.
 function twist(b, arm, impulse) {
-  if (b.pill) b.spin = clamp(b.spin + 40 * arm * impulse / (b.w * b.w), 4);
+  b.spin = clamp(b.spin + 40 * arm * impulse / (b.w * b.w), 4);
 }
 
 function constrain(b) {
-  b.x = clamp(b.x, Math.max(0, width / 2 - b.w - 8));
+  b.x = Math.max(8 + b.w - b.cx, Math.min(width - 8 - b.w - b.cx, b.x));
   const inset = 8 + b.h + b.arm * Math.abs(b.sin);
   b.y = Math.max(inset - b.cy, Math.min(height - inset - b.cy, b.y));
 }
@@ -213,3 +213,23 @@ function draw(now) {
   if (!reduced.matches) wake();
 }
 wake();
+
+const demo = document.querySelector('video');
+const play = document.querySelector('#play');
+demo.controls = false;
+play.hidden = false;
+
+play.addEventListener('click', () => {
+  play.hidden = true;
+  demo.controls = true;
+  demo.focus();
+  demo.play().catch(() => {
+    // Leave native controls available if the browser blocks playback.
+    demo.controls = true;
+  });
+});
+demo.addEventListener('ended', () => {
+  demo.controls = false;
+  demo.load();
+  play.hidden = false;
+});
